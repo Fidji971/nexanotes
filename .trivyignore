@@ -1,0 +1,22 @@
+# Exceptions Trivy (jobs sca et image-scan) : voir SECURITY-POLICY.md, section « Exceptions ».
+# Toute entrée doit avoir : justification, mesure compensatoire, responsable, ticket, exp:.
+#
+# Aucune exception active : toutes les CVE HIGH/CRITICAL corrigeables ont été corrigées
+# (Werkzeug 3.1.9 corrige CVE-2024-34069).
+#
+# Exception qui AURAIT été posée si la migration vers Flask 3 / Werkzeug 3 avait été impossible :
+#
+# CVE-2024-34069 · Werkzeug 2.2.2 · HIGH · version corrigée : 3.0.3
+#   Justification : la faille touche uniquement le débogueur interactif de Werkzeug,
+#     et seulement sur le poste d'un développeur qui interagit avec un domaine contrôlé
+#     par l'attaquant et saisit le PIN du débogueur. Werkzeug 3 impose Flask 3, une
+#     migration majeure qui ne peut pas être faite dans le délai de correction.
+#   Mesure compensatoire : le débogueur n'est jamais actif en production. L'image lance
+#     gunicorn (pas le serveur de développement Werkzeug), et wsgi.py n'active
+#     le mode debug que si FLASK_DEBUG=1.
+#   Responsable : Fidji Pierre (lead développeur NexaNotes)
+#   Validée par : RSSI, dans la PR de l'exception
+#   Ticket : SEC-042, « Migration Flask 3 / Werkzeug 3 »
+#   Expiration : 07/01/2027 (30 jours, délai de correction d'une HIGH) ; au-delà, la CVE rebloque le pipeline.
+#
+# CVE-2024-34069 exp:2027-01-07

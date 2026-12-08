@@ -45,12 +45,12 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
 
   | Scan | Cible | Avant (HIGH / CRITICAL) | Après |
   |---|---|---|---|
-  | `sca` (trivy fs) | `requirements.txt` | 6 (5 / 1) | |
-  | `image-scan` (trivy image) | Paquets Debian 13.8 (`python:3.12`) | 161 (159 / 2) | |
-  | `image-scan` (trivy image) | Paquets Python installés dans l'image | 12 (11 / 1) | |
-  | `image-scan` (misconfig) | `Dockerfile` | 1 (1 / 0) | |
-  | `image-scan` (misconfig) | `infra/main.tf` et `k8s/deployment.yaml` copiés dans l'image | 11 (10 / 1) | |
-  | `image-scan` (secret) | Image | 0 | |
+  | `sca` (trivy fs) | `requirements.txt` | 6 (5 / 1) | **0** |
+  | `image-scan` (trivy image) | Paquets Debian 13.8 (`python:3.12`, puis `python:3.12-slim`) | 161 (159 / 2) | **0** (7 HIGH OpenSSL/zstd après passage à `slim`, puis 0 après `apt-get upgrade`) |
+  | `image-scan` (trivy image) | Paquets Python installés dans l'image | 12 (11 / 1) | **0** |
+  | `image-scan` (misconfig) | `Dockerfile` | 1 (1 / 0) | **0** (`USER 10001`) |
+  | `image-scan` (misconfig) | `infra/main.tf` et `k8s/deployment.yaml` copiés dans l'image | 11 (10 / 1) | **0** (exclus par `.dockerignore`, traités au TP 4) |
+  | `image-scan` (secret) | Image | 0 | 0 |
 
   Détail des dépendances Python :
 
@@ -73,7 +73,16 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
   - **`COPY . .` embarque `infra/` et `k8s/` dans l'image.** Leurs erreurs de configuration remontent donc dans `image-scan`. Le `.dockerignore` doit les exclure : ils n'ont rien à faire dans un conteneur applicatif.
   - **Dockerfile :** DS-0002 (HIGH), le conteneur tourne en root.
 
-- Exceptions déclarées (.trivyignore) et justification :
+  Corrections appliquées :
+  - **Dépendances** (`requirements.txt`) : flask 3.1.3, werkzeug 3.1.9, pyyaml 6.0.4, requests 2.34.2, gunicorn 27.0.1, et **urllib3 2.8.0 déclarée explicitement** pour que le scan `fs` la voie. pytest : 9 passed.
+  - **Dockerfile** : image `python:3.12-slim`, build multi-étapes (dépendances installées dans `/opt/venv` à l'étape de build), utilisateur `10001` non root (vérifié avec `docker exec nx id`), seul `/app/data` est accessible en écriture, correctifs Debian appliqués (`apt-get upgrade`), socket de contrôle gunicorn désactivé.
+  - **`.dockerignore`** : `.git`, `.venv`, `tests/`, `*.db`, `.env`, plus `infra/`, `k8s/` et les autres fichiers hors périmètre.
+  - Compromis assumé : `apt-get upgrade` corrige les CVE Debian publiées après la construction de l'image de base, mais deux constructions à des dates différentes ne produisent plus exactement la même image.
+
+  Preuves :
+  ![PR #4 : sca et image-scan en échec](docs/captures/tp3-pr4-checks-rouges.png)
+  ![PR #4 : tous les checks au vert](docs/captures/tp3-pr4-checks-verts.png)
+- Exceptions déclarées (.trivyignore) et justification : aucune exception active, toutes les CVE HIGH/CRITICAL corrigeables ont été corrigées. `.trivyignore` contient, en commentaire, l'exception qui aurait été posée pour CVE-2024-34069 si la migration vers Flask 3 avait été impossible (justification, mesure compensatoire, responsable, ticket, `exp:`), conformément à `SECURITY-POLICY.md`.
 - Contrôles Checkov en échec avant / après, suppressions justifiées :
 
 ## Jour 3 · DAST, SBOM et pipeline complet
