@@ -25,6 +25,14 @@ Dépôt GitHub :
   |---|---|---|---|---|
   | `generic-api-key` | `app/config.py:8` (`PAPERVAULT_API_KEY`) | `427c099` | Corriger et déclarer une exception | 1. Clé révoquée chez le fournisseur (étape simulée). 2. Le code la lit désormais depuis la variable d'environnement `PAPERVAULT_API_KEY`. 3. La clé reste dans l'historique : l'empreinte est déclarée dans `.gitleaksignore`, avec un commentaire. Réécrire l'historique (git filter-repo) ne servirait à rien une fois la clé révoquée. |
 
+- Preuves du TP 2 (captures dans `docs/captures/`) :
+  - Échecs sur la PR #2 avant correction :
+    ![Checks de la PR #2 : sast et secrets en échec](docs/captures/tp2-pr2-checks-rouges.png)
+    ![Job sast : 4 résultats bloquants, code de sortie 1](docs/captures/tp2-sast-echec.png)
+    ![Job secrets : PAPERVAULT_API_KEY détectée dans app/config.py:8](docs/captures/tp2-secrets-echec.png)
+  - Pipeline vert après correction : À AJOUTER (`docs/captures/tp2-pr2-checks-verts.png`)
+  - Status checks obligatoires sur main (build-test, sast, secrets) : À AJOUTER (`docs/captures/tp2-status-checks-obligatoires.png`)
+
 ## Jour 2 · Dépendances, image et IaC
 - Nombre de CVE HIGH/CRITICAL avant / après (trivy fs, trivy image) :
 - Exceptions déclarées (.trivyignore) et justification :
