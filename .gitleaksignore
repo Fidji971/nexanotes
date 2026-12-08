@@ -1,0 +1,5 @@
+# PAPERVAULT_API_KEY commitée dans app/config.py:8 (commit 427c099, import initial).
+# Clé révoquée chez PaperVault le 08/12/2026 (étape simulée, cf. RAPPORT.md) ; le code
+# la lit désormais depuis la variable d'environnement PAPERVAULT_API_KEY.
+# Elle reste dans l'historique Git : exception limitée à CE finding précis.
+427c0995892796238c39c8707199cee5a3a9a318:app/config.py:generic-api-key:8
