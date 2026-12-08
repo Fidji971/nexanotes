@@ -1,11 +1,14 @@
 # RAPPORT DevSecOps · NexaNotes
 
-Nom(s) :
-Dépôt GitHub :
+Nom(s) : Fidji Pierre
+Dépôt GitHub : https://github.com/Fidji971/nexanotes
 
 ## Jour 1 · Pipeline CI, SAST et secrets
 - Lien de la première exécution verte :
-- Capture de la protection de branche :
+- Capture de la protection de branche (ruleset `protect-main` : actif, liste de contournement vide, cible `main`) :
+  ![Ruleset protect-main actif sur main](docs/captures/tp1-protection-main.png)
+- Preuve du refus de push direct sur `main` (erreur GH013 : PR obligatoire et 3 status checks attendus) :
+  ![Push direct refusé](docs/captures/tp1-push-direct-refuse.png)
 - Findings Semgrep (règle, fichier:ligne, décision, justification) :
 
   Premier passage sur la PR #2 : job `sast` en échec, 4 résultats bloquants (sévérité ERROR).
@@ -30,8 +33,10 @@ Dépôt GitHub :
     ![Checks de la PR #2 : sast et secrets en échec](docs/captures/tp2-pr2-checks-rouges.png)
     ![Job sast : 4 résultats bloquants, code de sortie 1](docs/captures/tp2-sast-echec.png)
     ![Job secrets : PAPERVAULT_API_KEY détectée dans app/config.py:8](docs/captures/tp2-secrets-echec.png)
-  - Pipeline vert après correction : À AJOUTER (`docs/captures/tp2-pr2-checks-verts.png`)
-  - Status checks obligatoires sur main (build-test, sast, secrets) : À AJOUTER (`docs/captures/tp2-status-checks-obligatoires.png`)
+  - Pipeline vert après correction (PR #2 fusionnée, commit a2c4aba) :
+    ![Checks verts sur la PR #2](docs/captures/tp2-pr2-checks-verts.png)
+  - Status checks obligatoires sur main (build-test, sast, secrets, source GitHub Actions) :
+    ![Status checks obligatoires](docs/captures/tp2-status-checks-obligatoires.png)
 
 ## Jour 2 · Dépendances, image et IaC
 - Nombre de CVE HIGH/CRITICAL avant / après (trivy fs, trivy image) :
