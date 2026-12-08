@@ -1,0 +1,24 @@
+# Exigés par le TP
+.git
+.venv
+tests/
+*.db
+.env
+
+# Autres environnements virtuels locaux
+.venv-*/
+source/
+
+# Hors périmètre de l'image applicative : l'IaC et les manifestes K8s étaient
+# copiés dans l'image par « COPY . . » (constat de l'étape 3, image-scan)
+infra/
+k8s/
+.github/
+docs/
+rules/
+
+# Artefacts locaux
+__pycache__/
+*.pyc
+.pytest_cache/
+*.sarif
