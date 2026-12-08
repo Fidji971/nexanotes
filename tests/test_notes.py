@@ -31,3 +31,24 @@ def test_import_yaml(client):
     assert r.status_code == 201
     assert r.get_json() == {"imported": 2}
     assert len(client.get("/notes").get_json()) == 2
+
+
+def test_search_sqli(client):
+    for t in ("Courses", "Sport", "Secret RH"):
+        client.post("/notes", json={"title": t})
+    # Charge de l'énoncé + variante qui exploite réellement l'ancienne concaténation
+    for payload in ("x' OR '1'='1", "x' OR 1=1 --"):
+        r = client.get("/notes/search", query_string={"q": payload})
+        assert r.status_code == 200
+        assert r.get_json() == []
+
+
+def test_import_yaml_invalide(client):
+    assert client.post("/notes/import", data="- title: [non fermé").status_code == 400
+
+
+def test_import_yaml_objet_python_refuse(client):
+    # Avec yaml.Loader, ce tag exécute os.getcwd() à l'import ; safe_load le refuse
+    payload = "- title: !!python/object/apply:os.getcwd []\n"
+    assert client.post("/notes/import", data=payload).status_code == 400
+    assert client.get("/notes").get_json() == []
