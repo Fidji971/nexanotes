@@ -40,7 +40,49 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
 
 ## Jour 2 · Dépendances, image et IaC
 - Nombre de CVE HIGH/CRITICAL avant / après (trivy fs, trivy image) :
-- Exceptions déclarées (.trivyignore) et justification :
+
+  Mesure « avant » sur la PR #4 (Trivy 0.69.3, options `--severity CRITICAL,HIGH --ignore-unfixed`) :
+
+  | Scan | Cible | Avant (HIGH / CRITICAL) | Après |
+  |---|---|---|---|
+  | `sca` (trivy fs) | `requirements.txt` | 6 (5 / 1) | **0** |
+  | `image-scan` (trivy image) | Paquets Debian 13.8 (`python:3.12`, puis `python:3.12-slim`) | 161 (159 / 2) | **0** (7 HIGH OpenSSL/zstd après passage à `slim`, puis 0 après `apt-get upgrade`) |
+  | `image-scan` (trivy image) | Paquets Python installés dans l'image | 12 (11 / 1) | **0** |
+  | `image-scan` (misconfig) | `Dockerfile` | 1 (1 / 0) | **0** (`USER 10001`) |
+  | `image-scan` (misconfig) | `infra/main.tf` et `k8s/deployment.yaml` copiés dans l'image | 11 (10 / 1) | **0** (exclus par `.dockerignore`, traités au TP 4) |
+  | `image-scan` (secret) | Image | 0 | 0 |
+
+  Détail des dépendances Python :
+
+  | Bibliothèque | CVE | Gravité | Installée | Corrigée | Vue par |
+  |---|---|---|---|---|---|
+  | flask | CVE-2023-30861 | HIGH | 2.2.2 | 2.3.2, 2.2.5 | fs et image |
+  | pyyaml | CVE-2020-14343 | CRITICAL | 5.3.1 | 5.4 | fs et image |
+  | werkzeug | CVE-2023-25577 | HIGH | 2.2.2 | 2.2.3 | fs et image |
+  | werkzeug | CVE-2024-34069 | HIGH | 2.2.2 | 3.0.3 | fs et image |
+  | gunicorn | CVE-2024-1135 | HIGH | 20.0.4 | 22.0.0 | fs et image |
+  | gunicorn | CVE-2024-6827 | HIGH | 20.0.4 | 22.0.0 | fs et image |
+  | urllib3 (transitive, via requests 2.25.0) | CVE-2025-66418, CVE-2025-66471 | HIGH | 1.26.20 | 2.6.0 | image seulement |
+  | urllib3 | CVE-2026-21441 | HIGH | 1.26.20 | 2.6.3 | image seulement |
+  | urllib3 | CVE-2026-44431 | HIGH | 1.26.20 | 2.7.0 | image seulement |
+  | urllib3 | CVE-2026-97687, CVE-2026-97689 | HIGH | 1.26.20 | 2.8.0 | image seulement |
+
+  Constats :
+  - **Le scan `fs` ne voit pas les dépendances transitives.** `requirements.txt` ne liste que les dépendances directes, sans fichier de verrouillage. Les 6 CVE d'urllib3, installé par requests, n'apparaissent que dans le scan de l'image. Le scan de l'image est donc indispensable, et figer les versions transitives (`pip freeze` ou `pip-compile`) rendrait le scan `fs` plus fiable.
+  - **Les 161 CVE Debian viennent toutes d'un seul paquet, `linux-libc-dev`** (en-têtes du noyau). Il est présent dans l'image complète `python:3.12` pour la compilation, mais inutile à l'exécution. Passer à `python:3.12-slim` doit le faire disparaître.
+  - **`COPY . .` embarque `infra/` et `k8s/` dans l'image.** Leurs erreurs de configuration remontent donc dans `image-scan`. Le `.dockerignore` doit les exclure : ils n'ont rien à faire dans un conteneur applicatif.
+  - **Dockerfile :** DS-0002 (HIGH), le conteneur tourne en root.
+
+  Corrections appliquées :
+  - **Dépendances** (`requirements.txt`) : flask 3.1.3, werkzeug 3.1.9, pyyaml 6.0.4, requests 2.34.2, gunicorn 27.0.1, et **urllib3 2.8.0 déclarée explicitement** pour que le scan `fs` la voie. pytest : 9 passed.
+  - **Dockerfile** : image `python:3.12-slim`, build multi-étapes (dépendances installées dans `/opt/venv` à l'étape de build), utilisateur `10001` non root (vérifié avec `docker exec nx id`), seul `/app/data` est accessible en écriture, correctifs Debian appliqués (`apt-get upgrade`), socket de contrôle gunicorn désactivé.
+  - **`.dockerignore`** : `.git`, `.venv`, `tests/`, `*.db`, `.env`, plus `infra/`, `k8s/` et les autres fichiers hors périmètre.
+  - Compromis assumé : `apt-get upgrade` corrige les CVE Debian publiées après la construction de l'image de base, mais deux constructions à des dates différentes ne produisent plus exactement la même image.
+
+  Preuves :
+  ![PR #4 : sca et image-scan en échec](docs/captures/tp3-pr4-checks-rouges.png)
+  ![PR #4 : tous les checks au vert](docs/captures/tp3-pr4-checks-verts.png)
+- Exceptions déclarées (.trivyignore) et justification : aucune exception active, toutes les CVE HIGH/CRITICAL corrigeables ont été corrigées. `.trivyignore` contient, en commentaire, l'exception qui aurait été posée pour CVE-2024-34069 si la migration vers Flask 3 avait été impossible (justification, mesure compensatoire, responsable, ticket, `exp:`), conformément à `SECURITY-POLICY.md`.
 - Contrôles Checkov en échec avant / après, suppressions justifiées :
 
 ## Jour 3 · DAST, SBOM et pipeline complet
