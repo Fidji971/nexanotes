@@ -17,6 +17,12 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     NEXANOTES_DB=/app/data/nexanotes.db
 
+# Correctifs de sécurité Debian publiés après la construction de l'image de base
+# (openssl, zstd… signalés par image-scan). On ne garde pas les index apt dans l'image.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Utilisateur dédié, non root, avec un UID élevé et non nul
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin nexanotes
 
