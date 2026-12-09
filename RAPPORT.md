@@ -74,7 +74,7 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
   - **Dockerfile :** DS-0002 (HIGH), le conteneur tourne en root.
 
   Corrections appliquées :
-  - **Dépendances** (`requirements.txt`) : flask 3.1.3, werkzeug 3.1.9, pyyaml 6.0.4, requests 2.34.2, gunicorn 27.0.1, et **urllib3 2.8.0 déclarée explicitement** pour que le scan `fs` la voie. pytest : 9 passed.
+  - **Dépendances** (`requirements.txt`) : flask 3.1.3, werkzeug 3.1.9, pyyaml 6.0.4, requests 2.34.2, gunicorn 27.0.1. pytest : 9 passed. urllib3 était d'abord déclarée explicitement (2.8.0) pour que le scan `fs` la voie. Au TP 4, le `requirements.txt` fourni par l'intervenant a été retenu : urllib3 y redevient transitive (requests 2.34.2 installe la 2.8.0), et seul `image-scan` la contrôle désormais.
   - **Dockerfile** : image `python:3.12-slim`, build multi-étapes (dépendances installées dans `/opt/venv` à l'étape de build), utilisateur `10001` non root (vérifié avec `docker exec nx id`), seul `/app/data` est accessible en écriture, correctifs Debian appliqués (`apt-get upgrade`), socket de contrôle gunicorn désactivé.
   - **`.dockerignore`** : `.git`, `.venv`, `tests/`, `*.db`, `.env`, plus `infra/`, `k8s/` et les autres fichiers hors périmètre.
   - Compromis assumé : `apt-get upgrade` corrige les CVE Debian publiées après la construction de l'image de base, mais deux constructions à des dates différentes ne produisent plus exactement la même image.
@@ -86,6 +86,33 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
   ![Status checks obligatoires : build-test, sast, secrets, sca, image-scan](docs/captures/tp3-status-checks-obligatoires.png)
 - Exceptions déclarées (.trivyignore) et justification : aucune exception active, toutes les CVE HIGH/CRITICAL corrigeables ont été corrigées. `.trivyignore` contient, en commentaire, l'exception qui aurait été posée pour CVE-2024-34069 si la migration vers Flask 3 avait été impossible (justification, mesure compensatoire, responsable, ticket, `exp:`), conformément à `SECURITY-POLICY.md`.
 - Contrôles Checkov en échec avant / après, suppressions justifiées :
+
+  Mesure « avant » (Checkov 3.4.14, en local) :
+
+  | Dossier | Commande | Avant (échecs / réussis) | Après |
+  |---|---|---|---|
+  | `infra/` | `checkov -d infra/ --compact` | 12 / 9 | **0** / 25 (3 contrôles écartés dans `.checkov.yaml`) |
+  | `k8s/` | `checkov -d k8s/ --framework kubernetes --compact` | 19 / 71 | **0** / 89 (1 contrôle écarté dans `.checkov.yaml`) |
+
+  Échecs `infra/` : groupe de sécurité (CKV_AWS_24 SSH ouvert à 0.0.0.0/0, CKV_AWS_382 sortie totale, CKV_AWS_23 description manquante, CKV2_AWS_5 groupe non rattaché) ; bucket S3 (CKV_AWS_20 ACL public-read, CKV2_AWS_6 pas de blocage de l'accès public, CKV_AWS_145 pas de KMS, CKV_AWS_21 pas de versioning, CKV2_AWS_61 pas de cycle de vie, CKV_AWS_18 pas de journalisation des accès, CKV2_AWS_62 pas de notifications, CKV_AWS_144 pas de réplication inter-régions).
+
+  Échecs `k8s/` (tous sur le Deployment) : conteneur privilégié (CKV_K8S_16), élévation de privilèges (CKV_K8S_20), conteneur root et UID bas (CKV_K8S_23, CKV_K8S_40), système de fichiers en écriture (CKV_K8S_22), capacités non retirées (CKV_K8S_28, CKV_K8S_37), seccomp absent (CKV_K8S_31), securityContext de pod absent (CKV_K8S_29), requests et limits absents (CKV_K8S_10 à 13), sondes absentes (CKV_K8S_8, CKV_K8S_9), image `latest` sans digest (CKV_K8S_14, CKV_K8S_43), jeton de service monté (CKV_K8S_38), pas de NetworkPolicy (CKV2_K8S_6).
+
+  Corrections :
+  - **Terraform** (`infra/main.tf`) : SSH limité à la variable `admin_cidr`, description sur chaque règle, sortie limitée à HTTPS (443) ; ACL `public-read` supprimée, blocage de l'accès public, chiffrement KMS (clé avec rotation et politique explicite limitée au compte), versioning, cycle de vie (expiration à 90 jours), journalisation des accès.
+  - **Kubernetes** (`k8s/`) : profil *restricted* des Pod Security Standards : `privileged: false`, `allowPrivilegeEscalation: false`, `runAsNonRoot` avec l'UID 10001 (le même que dans le Dockerfile), `readOnlyRootFilesystem` (seuls `/tmp` et `/app/data` sont inscriptibles, via des volumes `emptyDir`), `capabilities.drop: [ALL]`, seccomp `RuntimeDefault`, requests et limits, sondes readiness et liveness sur `/health`, image versionnée `1.0.0`, jeton de compte de service non monté, et `NetworkPolicy` n'autorisant que le port 5000 en entrée.
+  - Point d'attention : avec `readOnlyRootFilesystem`, l'application ne pourrait plus écrire sa base SQLite. Un volume dédié a été ajouté sur `/app/data`, sans quoi le pod aurait planté au premier enregistrement.
+
+  Contrôles écartés (`.checkov.yaml`, un contrôle par ligne, avec justification et ticket) :
+
+  | Contrôle | Objet | Justification | Ticket |
+  |---|---|---|---|
+  | CKV_AWS_144 | Réplication inter-régions S3 | Exports régénérables depuis la base ; versioning et cycle de vie actifs | SEC-101 |
+  | CKV2_AWS_62 | Notifications d'événements S3 | Aucun consommateur d'événements ; traçabilité assurée par la journalisation des accès | SEC-102 |
+  | CKV2_AWS_5 | Groupe de sécurité non rattaché | Extrait : l'instance d'administration est décrite hors de ce dépôt | SEC-103 |
+  | CKV_K8S_43 | Image par digest | Image pas encore publiée, donc sans digest ; tag versionné en attendant | SEC-104 |
+
+  Un contrôle a été **corrigé plutôt qu'écarté** : CKV2_AWS_64 (clé KMS sans politique). Une politique explicite limitée au compte a été ajoutée.
 
 ## Jour 3 · DAST, SBOM et pipeline complet
 - Alertes ZAP avant / après :

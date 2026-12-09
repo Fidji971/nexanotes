@@ -13,10 +13,49 @@ spec:
       labels:
         app: nexanotes
     spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: nexanotes
-          image: nexanotes:latest
+          image: ghcr.io/fidji971/nexanotes:1.0.0
+          imagePullPolicy: Always
           ports:
             - containerPort: 5000
           securityContext:
-            privileged: true
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+          volumeMounts:
+            # Système de fichiers en lecture seule : seuls ces deux dossiers sont inscriptibles
+            - name: tmp
+              mountPath: /tmp
+            - name: data
+              mountPath: /app/data # base SQLite (NEXANOTES_DB=/app/data/nexanotes.db, cf. Dockerfile)
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
