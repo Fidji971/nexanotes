@@ -2,7 +2,9 @@
 # Les dépendances sont installées ici, dans un environnement virtuel isolé.
 # Rien de cette étape (cache pip, fichiers temporaires) n'arrive dans l'image finale,
 # seul /opt/venv est recopié.
-FROM python:3.12-slim AS build
+# Image de base épinglée par digest : un tag comme 3.12-slim peut être déplacé ;
+# la mise à jour du digest se fait volontairement, par une PR relue
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 
 WORKDIR /build
 COPY requirements.txt .
@@ -10,7 +12,7 @@ RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --no-cache-dir -r requirements.txt
 
 # ---- Étape 2 : exécution ---------------------------------------------------
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONDONTWRITEBYTECODE=1 \
