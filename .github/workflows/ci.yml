@@ -35,11 +35,14 @@ jobs:
       security-events: write   # publication du SARIF dans l'onglet Security
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Semgrep (seules les règles ERROR bloquent)
+      - name: Semgrep - tous les résultats (INFO, WARNING, ERROR), informatif
+        run: >
+          semgrep scan --config p/python --config rules/
+          --sarif --output semgrep.sarif
+      - name: Semgrep - gate bloquante (sévérité ERROR)
         run: >
           semgrep scan --config p/python --config rules/
           --severity ERROR --error
-          --sarif --output semgrep.sarif
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always()
         with:
@@ -60,16 +63,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Trivy - dépendances (SCA)
+      - name: Trivy SCA - Critical, avec ou sans correctif (bloquant)
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           scan-type: fs
           scan-ref: .
           scanners: vuln
-          severity: CRITICAL,HIGH
+          severity: CRITICAL
+          ignore-unfixed: false
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: Trivy SCA - High avec correctif (bloquant)
+        if: always()   # exécuté même si l'étape Critical a échoué : on veut le diagnostic complet
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: HIGH
           ignore-unfixed: true
           exit-code: "1"
           trivyignores: .trivyignore
+      - name: Trivy SCA - Medium et Low (informatif)
+        if: always()
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: MEDIUM,LOW
+          exit-code: "0"
 
   # ---------------------------- Vague 2 · artefact ----------------------------
   build-image:
@@ -99,7 +122,17 @@ jobs:
           name: image-nexanotes
       - name: Charger l'image
         run: docker load --input nexanotes.tar
-      - name: Trivy - image (paquets OS, bibliothèques, configuration)
+      - name: Trivy image - Critical, avec ou sans correctif (bloquant)
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: nexanotes:${{ github.sha }}
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: false
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: Trivy image - High avec correctif, configuration, secrets (bloquant)
+        if: always()   # exécuté même si l'étape Critical a échoué : on veut le diagnostic complet
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: nexanotes:${{ github.sha }}
@@ -108,6 +141,14 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           trivyignores: .trivyignore
+      - name: Trivy image - Medium et Low (informatif)
+        if: always()
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: nexanotes:${{ github.sha }}
+          scanners: vuln
+          severity: MEDIUM,LOW
+          exit-code: "0"
 
   iac:
     runs-on: ubuntu-latest
@@ -173,10 +214,14 @@ jobs:
             anchore/syft:v1.38.0@sha256:825cad3a952c87676a6d07e9a3bb05ac9c401d598360070e970aa46d54c1727e \
             nexanotes:${{ github.sha }} -o cyclonedx-json=/out/sbom.cdx.json
           test -s sbom.cdx.json
-      - name: Analyser le SBOM (Grype, High corrigeables bloquants)
+      - name: Grype - Critical, avec ou sans correctif (bloquant)
         run: |
-          docker run --rm -v "$PWD:/in" \
-            anchore/grype:v0.104.0@sha256:e4e8ddb34f01da61a7b25155dcd71a1851802077a564b624c61f2f534d9c9c0b \
+          docker run --rm -v "$PWD:/in" anchore/grype:v0.104.0@sha256:e4e8ddb34f01da61a7b25155dcd71a1851802077a564b624c61f2f534d9c9c0b \
+            sbom:/in/sbom.cdx.json --fail-on critical
+      - name: Grype - High avec correctif (bloquant)
+        if: always()   # exécuté même si l'étape Critical a échoué : on veut le diagnostic complet
+        run: |
+          docker run --rm -v "$PWD:/in" anchore/grype:v0.104.0@sha256:e4e8ddb34f01da61a7b25155dcd71a1851802077a564b624c61f2f534d9c9c0b \
             sbom:/in/sbom.cdx.json --fail-on high --only-fixed
       - name: Archiver le SBOM
         if: always()
