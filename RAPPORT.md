@@ -114,6 +114,10 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
 
   Un contrôle a été **corrigé plutôt qu'écarté** : CKV2_AWS_64 (clé KMS sans politique). Une politique explicite limitée au compte a été ajoutée.
 
+  Preuves :
+  ![PR #6 : job iac en échec avant correction](docs/captures/tp4-pr6-iac-rouge.png)
+  ![PR #6 : job iac vert après correction](docs/captures/tp4-pr6-checks-verts.png)
+
 ## Jour 3 · DAST, SBOM et pipeline complet
 - Alertes ZAP avant / après :
 - SBOM : nombre de composants, dont transitifs ; composant le plus surprenant :
