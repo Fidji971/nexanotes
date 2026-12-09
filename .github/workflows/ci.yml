@@ -8,6 +8,14 @@ permissions:
   contents: read
 
 jobs:
+  # ---------------------------------------------------------------------------
+  # Vague 1 · dès la PR, en parallèle : les contrôles les moins coûteux
+  #   build-test, sast, secrets, sca, iac (aucun needs)
+  # Vague 2 · artefact : l'image est construite UNE fois, puis scannée et inventoriée
+  #   build-image (après build-test) -> image-scan, sbom
+  # Vague 3 · recette : l'application tourne et elle est attaquée
+  #   dast (après image-scan et sbom)
+  # ---------------------------------------------------------------------------
   build-test:
     runs-on: ubuntu-latest
     steps:
@@ -18,7 +26,6 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: pytest -q --junitxml=report.xml
-      - run: docker build -t nexanotes:${{ github.sha }} .
 
   sast:
     runs-on: ubuntu-latest
@@ -64,12 +71,34 @@ jobs:
           exit-code: "1"
           trivyignores: .trivyignore
 
-  image-scan:
+  # ---------------------------- Vague 2 · artefact ----------------------------
+  build-image:
     needs: build-test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build -t nexanotes:${{ github.sha }} .
+      - name: Construire l'image une seule fois
+        run: |
+          docker build -t nexanotes:${{ github.sha }} .
+          docker save nexanotes:${{ github.sha }} --output nexanotes.tar
+      - name: Transmettre l'image aux jobs suivants
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-nexanotes
+          path: nexanotes.tar
+          retention-days: 1
+
+  image-scan:
+    needs: build-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Récupérer l'image construite en vague 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-nexanotes
+      - name: Charger l'image
+        run: docker load --input nexanotes.tar
       - name: Trivy - image (paquets OS, bibliothèques, configuration)
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
@@ -92,16 +121,26 @@ jobs:
           pip install checkov==3.4.14
           checkov -d infra/ -d k8s/
 
+  # ---------------------------- Vague 3 · recette -----------------------------
   dast:
-    needs: image-scan
+    needs: [image-scan, sbom]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Récupérer l'image construite en vague 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-nexanotes
+      - name: Charger l'image
+        run: docker load --input nexanotes.tar
       - name: Démarrer NexaNotes (recette éphémère sur le runner)
         run: |
-          docker build -t nexanotes .
-          docker run -d --name nexanotes -p 5000:5000 nexanotes
-          for i in $(seq 1 30); do curl -fsS http://localhost:5000/health && break; sleep 1; done
+          docker run -d --name nexanotes -p 5000:5000 nexanotes:${{ github.sha }}
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:5000/health && exit 0
+            sleep 1
+          done
+          echo "NexaNotes n'a pas démarré"; docker logs nexanotes; exit 1
       - name: OWASP ZAP baseline (CSP et clickjacking bloquants)
         run: |
           # ZAP tourne avec un autre utilisateur : il doit pouvoir écrire son rapport
@@ -116,12 +155,16 @@ jobs:
           path: zap-report.html
 
   sbom:
-    needs: image-scan
+    needs: build-image
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Construire l'image
-        run: docker build -t nexanotes:${{ github.sha }} .
+      - name: Récupérer l'image construite en vague 2
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-nexanotes
+      - name: Charger l'image
+        run: docker load --input nexanotes.tar
       - name: Générer le SBOM CycloneDX (Syft)
         run: |
           docker run --rm \
