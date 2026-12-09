@@ -52,3 +52,15 @@ def test_import_yaml_objet_python_refuse(client):
     payload = "- title: !!python/object/apply:os.getcwd []\n"
     assert client.post("/notes/import", data=payload).status_code == 400
     assert client.get("/notes").get_json() == []
+
+
+def test_security_headers_on_api_and_errors(client):
+    # Les en-têtes doivent être présents sur l'API… et sur les pages d'erreur,
+    # les seules que le scan ZAP baseline a découvertes.
+    for url in ("/notes", "/page-inexistante"):
+        r = client.get(url)
+        assert r.headers["Content-Security-Policy"] == (
+            "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+        )
+        assert r.headers["X-Frame-Options"] == "DENY"
+        assert r.headers["X-Content-Type-Options"] == "nosniff"

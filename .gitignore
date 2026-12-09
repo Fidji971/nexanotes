@@ -8,3 +8,6 @@ sbom*.json
 zap-report.*
 .venv*/
 source/
+
+# Rapports ZAP générés en local (TP 5)
+zap/
