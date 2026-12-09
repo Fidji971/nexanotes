@@ -36,7 +36,6 @@ COPY wsgi.py .
 # Seul le dossier de la base SQLite est accessible en écriture
 RUN mkdir -p /app/data && chown 10001:10001 /app/data
 
-USER 10001
 
 EXPOSE 5000
 # --no-control-socket : interface d'administration de gunicorn inutile ici (et qui
