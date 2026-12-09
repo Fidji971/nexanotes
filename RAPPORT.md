@@ -116,6 +116,20 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
 
 ## Jour 3 · DAST, SBOM et pipeline complet
 - Alertes ZAP avant / après :
+
+  Mesure « avant » : scan baseline ZAP 2.17.1 sur NexaNotes lancé en conteneur (image durcie du TP 3), `rules.tsv` avec CSP (10038) et clickjacking (10020) en FAIL, option `-I` (seules les règles en FAIL bloquent). Résultat : `FAIL-NEW: 1`, `WARN-NEW: 2`, `PASS: 65`, **code de sortie 1**.
+
+  | Alerte | Règle | Risque | Confiance | Instances | `rules.tsv` | Avant | Après |
+  |---|---|---|---|---|---|---|---|
+  | Content Security Policy (CSP) Header Not Set | 10038 | Medium | High | 3 | FAIL | **FAIL** | |
+  | Permissions Policy Header Not Set | 10063 | Low | Medium | 3 | WARN (défaut) | WARN | |
+  | Storable and Cacheable Content | 10049 | Informational | Medium | 2 | WARN (défaut) | WARN | |
+  | Missing Anti-clickjacking Header | 10020 | Medium | n/a | 0 | FAIL | PASS (voir ci-dessous) | |
+
+  Lecture :
+  - **Risque × confiance.** Seule la CSP combine un risque Medium et une confiance High, donc fiable : elle justifie un blocage. Les deux autres sont à confiance Medium et à risque faible : elles restent informatives (WARN), conformément à la matrice des quality gates.
+  - **Limite du scan baseline sur une API.** ZAP n'a découvert que 3 URL (`/`, `/robots.txt`, `/sitemap.xml`), toutes en 404 (« spider error … 404 expected 200 »). Le baseline explore en suivant des liens HTML, or NexaNotes est une API JSON sans aucune page. `/notes`, `/notes/search` et `/notes/import` n'ont jamais été visitées. Les alertes portent donc sur les pages d'erreur. Le scan API à partir de `openapi.yaml` (bonus de l'étape 6) lève cette limite.
+  - **Clickjacking non détecté** alors que `X-Frame-Options` est absent : la règle 10020 ne s'applique qu'aux réponses affichables dans un cadre, et ZAP n'a vu que des pages d'erreur. Absence d'alerte ne veut pas dire absence de faille : l'en-tête sera ajouté quand même.
 - SBOM : nombre de composants, dont transitifs ; composant le plus surprenant :
 - Branche piège : quel job a arrêté chaque faille ?
 - Mini-audit : non-conformités trouvées et corrections proposées :
