@@ -127,15 +127,32 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
 
   | Alerte | Règle | Risque | Confiance | Instances | `rules.tsv` | Avant | Après |
   |---|---|---|---|---|---|---|---|
-  | Content Security Policy (CSP) Header Not Set | 10038 | Medium | High | 3 | FAIL | **FAIL** | |
-  | Permissions Policy Header Not Set | 10063 | Low | Medium | 3 | WARN (défaut) | WARN | |
-  | Storable and Cacheable Content | 10049 | Informational | Medium | 2 | WARN (défaut) | WARN | |
-  | Missing Anti-clickjacking Header | 10020 | Medium | n/a | 0 | FAIL | PASS (voir ci-dessous) | |
+  | Content Security Policy (CSP) Header Not Set | 10038 | Medium | High | 3 | FAIL | **FAIL** | **PASS** |
+  | Permissions Policy Header Not Set | 10063 | Low | Medium | 3 | WARN (défaut) | WARN | **PASS** |
+  | Storable and Cacheable Content | 10049 | Informational | Medium | 2 | WARN (défaut) | WARN | Devient « Non-Storable Content » (Informational) : effet attendu de `Cache-Control: no-store` |
+  | Missing Anti-clickjacking Header | 10020 | Medium | n/a | 0 | FAIL | PASS (voir ci-dessous) | PASS (`X-Frame-Options: DENY` et `frame-ancestors 'none'`) |
 
   Lecture :
   - **Risque × confiance.** Seule la CSP combine un risque Medium et une confiance High, donc fiable : elle justifie un blocage. Les deux autres sont à confiance Medium et à risque faible : elles restent informatives (WARN), conformément à la matrice des quality gates.
   - **Limite du scan baseline sur une API.** ZAP n'a découvert que 3 URL (`/`, `/robots.txt`, `/sitemap.xml`), toutes en 404 (« spider error … 404 expected 200 »). Le baseline explore en suivant des liens HTML, or NexaNotes est une API JSON sans aucune page. `/notes`, `/notes/search` et `/notes/import` n'ont jamais été visitées. Les alertes portent donc sur les pages d'erreur. Le scan API à partir de `openapi.yaml` (bonus de l'étape 6) lève cette limite.
   - **Clickjacking non détecté** alors que `X-Frame-Options` est absent : la règle 10020 ne s'applique qu'aux réponses affichables dans un cadre, et ZAP n'a vu que des pages d'erreur. Absence d'alerte ne veut pas dire absence de faille : l'en-tête sera ajouté quand même.
+
+  Correction (étape 5) : en-têtes ajoutés à **toutes** les réponses, pages d'erreur comprises, par un `after_request` dans `app/__init__.py` : `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`. Un test pytest vérifie leur présence sur `/notes` et sur une page 404 (il échoue sans la correction). Flask-Talisman n'a pas été retenu : une dépendance de plus (surface de chaîne d'approvisionnement), et une redirection HTTPS forcée par défaut qui empêcherait le scan sur le runner.
+
+  Mesure « après » (PR #10, commit 37c2e9e) : **job `dast` vert**, plus aucune règle en FAIL, rapport publié en artefact.
+
+  | Alerte du scan « après » | Règle | Risque | Suite donnée |
+  |---|---|---|---|
+  | CSP: Failure to Define Directive with No Fallback | 10055 | Medium | Nouvelle alerte, révélée par la CSP elle-même : `form-action` et `base-uri` n'héritent pas de `default-src`. Corrigée en les fermant explicitement (`'none'`). |
+  | Non-Storable Content | 10049 | Informational | Effet voulu de `Cache-Control: no-store` (les notes sont des données personnelles). Aucune action. |
+
+  Leçons :
+  - **Un job vert n'est pas une preuve.** Dans la première version du job (mode observation), ZAP n'avait pas le droit d'écrire son rapport : le job était vert, sans aucun rapport produit. Il a fallu `chmod a+w .`, et vérifier l'artefact plutôt que la couleur du job.
+  - **Corriger une alerte en révèle d'autres.** Dès qu'une CSP existe, ZAP en analyse le contenu (règle 10055), ce qu'il ne pouvait pas faire avant.
+
+  Preuves :
+  ![PR #10 : dast en échec (CSP en FAIL)](docs/captures/tp5-pr10-dast-rouge.png)
+  ![PR #10 : dast vert après ajout des en-têtes](docs/captures/tp5-pr10-dast-vert.png)
 - SBOM : nombre de composants, dont transitifs ; composant le plus surprenant :
 - Branche piège : quel job a arrêté chaque faille ?
 - Mini-audit : non-conformités trouvées et corrections proposées :

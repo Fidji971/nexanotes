@@ -8,8 +8,9 @@ from .routes import bp
 # (TP 5, alertes ZAP). NexaNotes ne sert que du JSON : aucune ressource à charger,
 # aucune raison d'être affichée dans un cadre ni d'accéder aux fonctions du navigateur.
 SECURITY_HEADERS = {
-    # CSP (ZAP 10038) : rien n'est autorisé à se charger ; frame-ancestors bloque l'affichage en cadre
-    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    # CSP (ZAP 10038) : rien n'est autorisé à se charger ; frame-ancestors bloque l'affichage en cadre ;
+    # form-action et base-uri n'héritent pas de default-src, on les ferme explicitement (ZAP 10055)
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'",
     # Anti-clickjacking (ZAP 10020) pour les navigateurs qui ignorent frame-ancestors
     "X-Frame-Options": "DENY",
     # Interdit au navigateur de deviner un autre type de contenu (ZAP 10021)
