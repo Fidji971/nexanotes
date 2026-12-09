@@ -183,5 +183,22 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
   - 7 ne sont vues que par Grype : gcc (2), perl (1), libacl (1), libc (3). Une seule est vue uniquement par Trivy : systemd CVE-2026-16742, que Grype classe en Medium. **Chaque outil a sa propre base et ses propres sources de gravité** (Trivy signale d'ailleurs « Using severities from other vendors »). Deux outils ne donnent donc pas le même résultat sur la même image.
   - **Le point décisif est la règle, pas l'outil.** 16 des 18 CVE High de Grype n'ont aucun correctif. Avec `--fail-on high` seul, le job `sbom` serait rouge en permanence sans action possible, en contradiction avec la politique (« High bloquant si un correctif existe »). Dans le pipeline, Grype tourne donc avec **`--only-fixed`**, l'équivalent de `ignore-unfixed: true` utilisé par Trivy dans `image-scan`.
   - Les 2 CVE libc corrigeables n'auraient pas dû apparaître, puisque le Dockerfile fait un `apt-get upgrade`. En local, Docker avait **réutilisé la couche en cache** de la veille (`CACHED … apt-get upgrade`), si bien que le correctif publié entre-temps n'a pas été installé. Sur le runner GitHub, chaque build part de zéro, donc le problème ne s'y pose pas. En local, il faut reconstruire avec `--no-cache` pour scanner une image à jour.
+
+  Job `sbom` (PR #11) : Syft génère le SBOM, `test -s` vérifie qu'il n'est pas vide, Grype l'analyse avec `--fail-on high --only-fixed`, et le SBOM est archivé en artefact `sbom-cyclonedx` à chaque build (`if: always()`).
+
+  Épinglage de toutes les dépendances tierces du pipeline (étape 5) :
+
+  | Élément | Avant | Après |
+  |---|---|---|
+  | Actions GitHub (checkout, setup-python, upload-sarif, trivy-action, upload-artifact) | SHA de commit | SHA de commit (inchangé) |
+  | Image Semgrep (job `sast`) | `semgrep/semgrep`, sans version, donc `latest` | `1.187.0@sha256:0c8dfa7a…` |
+  | Image Gitleaks | tag `v8.28.0` | `v8.28.0@sha256:cdbb7c95…` |
+  | Image ZAP | tag mobile `stable` | `stable@sha256:d0fa70b1…` |
+  | Images Syft et Grype | n/a | `v1.38.0@sha256:825cad3a…`, `v0.104.0@sha256:e4e8ddb3…` |
+  | Image de base (`Dockerfile`) | `python:3.12-slim` | `python:3.12-slim@sha256:5b5fe805…` |
+
+  Une image Docker exécutée par le pipeline est du code tiers au même titre qu'une action : une image Semgrep remplacée tournerait dans le job `sast` avec accès au code, comme l'action Trivy piégée en mars 2026. Le digest est l'empreinte du contenu, il ne peut pas être déplacé. La contrepartie est que les mises à jour ne sont plus automatiques : chaque nouveau digest passe par une PR relue (Dependabot peut les proposer).
+
+  ![PR #11 : job sbom vert](docs/captures/tp6-pr11-checks-verts.png)
 - Branche piège : quel job a arrêté chaque faille ?
 - Mini-audit : non-conformités trouvées et corrections proposées :
