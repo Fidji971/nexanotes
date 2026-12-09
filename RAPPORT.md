@@ -87,6 +87,17 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
 - Exceptions déclarées (.trivyignore) et justification : aucune exception active, toutes les CVE HIGH/CRITICAL corrigeables ont été corrigées. `.trivyignore` contient, en commentaire, l'exception qui aurait été posée pour CVE-2024-34069 si la migration vers Flask 3 avait été impossible (justification, mesure compensatoire, responsable, ticket, `exp:`), conformément à `SECURITY-POLICY.md`.
 - Contrôles Checkov en échec avant / après, suppressions justifiées :
 
+  Mesure « avant » (Checkov 3.4.14, en local) :
+
+  | Dossier | Commande | Avant (échecs / réussis) | Après |
+  |---|---|---|---|
+  | `infra/` | `checkov -d infra/ --compact` | 12 / 9 | |
+  | `k8s/` | `checkov -d k8s/ --framework kubernetes --compact` | 19 / 71 | |
+
+  Échecs `infra/` : groupe de sécurité (CKV_AWS_24 SSH ouvert à 0.0.0.0/0, CKV_AWS_382 sortie totale, CKV_AWS_23 description manquante, CKV2_AWS_5 groupe non rattaché) ; bucket S3 (CKV_AWS_20 ACL public-read, CKV2_AWS_6 pas de blocage de l'accès public, CKV_AWS_145 pas de KMS, CKV_AWS_21 pas de versioning, CKV2_AWS_61 pas de cycle de vie, CKV_AWS_18 pas de journalisation des accès, CKV2_AWS_62 pas de notifications, CKV_AWS_144 pas de réplication inter-régions).
+
+  Échecs `k8s/` (tous sur le Deployment) : conteneur privilégié (CKV_K8S_16), élévation de privilèges (CKV_K8S_20), conteneur root et UID bas (CKV_K8S_23, CKV_K8S_40), système de fichiers en écriture (CKV_K8S_22), capacités non retirées (CKV_K8S_28, CKV_K8S_37), seccomp absent (CKV_K8S_31), securityContext de pod absent (CKV_K8S_29), requests et limits absents (CKV_K8S_10 à 13), sondes absentes (CKV_K8S_8, CKV_K8S_9), image `latest` sans digest (CKV_K8S_14, CKV_K8S_43), jeton de service monté (CKV_K8S_38), pas de NetworkPolicy (CKV2_K8S_6).
+
 ## Jour 3 · DAST, SBOM et pipeline complet
 - Alertes ZAP avant / après :
 - SBOM : nombre de composants, dont transitifs ; composant le plus surprenant :
