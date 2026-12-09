@@ -1,0 +1,17 @@
+# Configuration Checkov du job iac (lue automatiquement à la racine du dépôt).
+# Contrôles écartés car non pertinents dans le contexte de NexaNotes.
+# Règles : un contrôle par ligne, justification et ticket en commentaire, revue mensuelle
+# par l'équipe sécurité (cf. SECURITY-POLICY.md). Tout le reste reste bloquant.
+skip-check:
+  # Réplication inter-régions du bucket : les exports sont régénérables à la demande depuis la base ;
+  # leur perte n'entraîne aucune perte de donnée. Versioning et cycle de vie déjà actifs. Ticket SEC-101.
+  - CKV_AWS_144
+  # Notifications d'événements S3 : aucun consommateur d'événements dans l'architecture ; la traçabilité
+  # des accès est assurée par la journalisation (aws_s3_bucket_logging). Ticket SEC-102.
+  - CKV2_AWS_62
+  # Groupe de sécurité non rattaché : infra/main.tf est un extrait ; l'instance d'administration qui
+  # l'utilise est gérée dans un autre module, hors de ce dépôt. À retirer quand elle y sera décrite. Ticket SEC-103.
+  - CKV2_AWS_5
+  # Image par digest : l'image n'est pas encore publiée dans le registre, son digest n'existe donc pas.
+  # Tag versionné et immuable (1.0.0) en attendant ; épinglage par digest à la première publication. Ticket SEC-104.
+  - CKV_K8S_43
