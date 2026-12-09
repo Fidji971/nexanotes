@@ -154,5 +154,34 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
   ![PR #10 : dast en échec (CSP en FAIL)](docs/captures/tp5-pr10-dast-rouge.png)
   ![PR #10 : dast vert après ajout des en-têtes](docs/captures/tp5-pr10-dast-vert.png)
 - SBOM : nombre de composants, dont transitifs ; composant le plus surprenant :
+
+  SBOM généré avec Syft 1.38.0 sur l'image `nexanotes` (format CycloneDX JSON, environ 970 Ko).
+
+  | Mesure | Valeur |
+  |---|---|
+  | Composants au total (`jq '.components \| length'`) | 2 818, dont **2 701 fichiers** : ce chiffre brut est trompeur |
+  | Bibliothèques (vrais composants logiciels) | **103** : 87 paquets Debian (image `python:3.12-slim`) et 16 paquets Python |
+  | Dépendances Python **directes** (`requirements.txt`) | 5 : flask, werkzeug, pyyaml, requests, gunicorn |
+  | Dépendances Python **transitives** | 9 : blinker, click, itsdangerous, jinja2, markupsafe (via Flask et Werkzeug) ; certifi, charset-normalizer, idna, urllib3 (via requests) |
+  | Outillage Python | `pip` 25.0.1, présent 2 fois (venv et Python système) |
+
+  Pour 5 dépendances déclarées, l'image embarque 14 paquets Python, soit près de 3 fois plus, sans compter les 87 paquets du système.
+
+  **Composant le plus surprenant : `pip`, présent deux fois dans l'image de production.** L'application n'en a aucun besoin à l'exécution. Il permettrait pourtant à un attaquant ayant pris pied dans le conteneur d'installer ses propres outils, et Grype lui attribue 6 avis de sécurité (Medium et Low) corrigés dans des versions plus récentes. Piste : le retirer de l'étape finale du Dockerfile.
+
+  Analyse du SBOM avec Grype 0.104.0, comparée à Trivy 0.69.3 sur la même image (seuil High, **sans** filtrer les vulnérabilités sans correctif) :
+
+  | | Grype (`sbom:` + `--fail-on high`) | Trivy (`image --severity HIGH,CRITICAL`) |
+  |---|---|---|
+  | CVE High distinctes | 18 | 12 |
+  | CVE Critical | 0 | 0 |
+  | CVE High **avec correctif** | 2 (libc : CVE-2026-136270, CVE-2026-84243) | 1 (libc : CVE-2026-136270) |
+  | CVE High sans correctif (« won't fix » / « affected ») | 16 | 11 |
+  | Résultat | **échec** (code 2) | 49 lignes HIGH |
+
+  - 11 CVE High sont communes aux deux outils (util-linux, ncurses, sqlite, libacl, libc, perl).
+  - 7 ne sont vues que par Grype : gcc (2), perl (1), libacl (1), libc (3). Une seule est vue uniquement par Trivy : systemd CVE-2026-16742, que Grype classe en Medium. **Chaque outil a sa propre base et ses propres sources de gravité** (Trivy signale d'ailleurs « Using severities from other vendors »). Deux outils ne donnent donc pas le même résultat sur la même image.
+  - **Le point décisif est la règle, pas l'outil.** 16 des 18 CVE High de Grype n'ont aucun correctif. Avec `--fail-on high` seul, le job `sbom` serait rouge en permanence sans action possible, en contradiction avec la politique (« High bloquant si un correctif existe »). Dans le pipeline, Grype tourne donc avec **`--only-fixed`**, l'équivalent de `ignore-unfixed: true` utilisé par Trivy dans `image-scan`.
+  - Les 2 CVE libc corrigeables n'auraient pas dû apparaître, puisque le Dockerfile fait un `apt-get upgrade`. En local, Docker avait **réutilisé la couche en cache** de la veille (`CACHED … apt-get upgrade`), si bien que le correctif publié entre-temps n'a pas été installé. Sur le runner GitHub, chaque build part de zéro, donc le problème ne s'y pose pas. En local, il faut reconstruire avec `--no-cache` pour scanner une image à jour.
 - Branche piège : quel job a arrêté chaque faille ?
 - Mini-audit : non-conformités trouvées et corrections proposées :

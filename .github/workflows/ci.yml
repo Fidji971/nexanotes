@@ -114,3 +114,30 @@ jobs:
         with:
           name: zap-report
           path: zap-report.html
+
+  sbom:
+    needs: image-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Construire l'image
+        run: docker build -t nexanotes:${{ github.sha }} .
+      - name: Générer le SBOM CycloneDX (Syft)
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD:/out" \
+            anchore/syft:v1.38.0@sha256:825cad3a952c87676a6d07e9a3bb05ac9c401d598360070e970aa46d54c1727e \
+            nexanotes:${{ github.sha }} -o cyclonedx-json=/out/sbom.cdx.json
+          test -s sbom.cdx.json
+      - name: Analyser le SBOM (Grype, High corrigeables bloquants)
+        run: |
+          docker run --rm -v "$PWD:/in" \
+            anchore/grype:v0.104.0@sha256:e4e8ddb34f01da61a7b25155dcd71a1851802077a564b624c61f2f534d9c9c0b \
+            sbom:/in/sbom.cdx.json --fail-on high --only-fixed
+      - name: Archiver le SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
