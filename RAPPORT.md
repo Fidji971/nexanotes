@@ -82,6 +82,8 @@ Dépôt GitHub : https://github.com/Fidji971/nexanotes
   Preuves :
   ![PR #4 : sca et image-scan en échec](docs/captures/tp3-pr4-checks-rouges.png)
   ![PR #4 : tous les checks au vert](docs/captures/tp3-pr4-checks-verts.png)
+  - `sca` et `image-scan` ajoutés aux status checks obligatoires du ruleset `protect-main` (5 checks requis) :
+  ![Status checks obligatoires : build-test, sast, secrets, sca, image-scan](docs/captures/tp3-status-checks-obligatoires.png)
 - Exceptions déclarées (.trivyignore) et justification : aucune exception active, toutes les CVE HIGH/CRITICAL corrigeables ont été corrigées. `.trivyignore` contient, en commentaire, l'exception qui aurait été posée pour CVE-2024-34069 si la migration vers Flask 3 avait été impossible (justification, mesure compensatoire, responsable, ticket, `exp:`), conformément à `SECURITY-POLICY.md`.
 - Contrôles Checkov en échec avant / après, suppressions justifiées :
 
